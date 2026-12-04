@@ -1,0 +1,89 @@
+services:
+  yenya-app-front:
+    build:
+      context: ./yenya-app-front
+      args:
+        VITE_APP_API_URL: ${VITE_APP_API_URL}
+
+    container_name: yenya-app-front
+
+    ports:
+      - "1300:80"
+
+    depends_on:
+      - yenya-app-server
+
+    networks:
+      - yenya-compose-network
+
+  yenya-app-server:
+    build: 
+      context: ./yenya-app-server
+      target: production
+
+    container_name: yenya-app-server
+
+    ports:
+      - "7000:5000"
+
+    env_file:
+      - ./yenya-app-server/.env.${APP_ENV}
+
+    depends_on:
+      migration:
+       condition: service_completed_successfully
+
+    restart: unless-stopped
+
+    volumes:
+      - yenya_compose_uploads:/app/uploads
+
+    networks:
+      - yenya-compose-network
+
+  migration:
+    build:
+      context: ./yenya-app-server
+      target: builder
+    command: ["npm", "run", "migration:up"]
+    env_file:
+      - ./yenya-app-server/.env.${APP_ENV}
+    depends_on:
+      yenya-app-db:
+        condition: service_healthy
+    networks:
+      - yenya-compose-network
+    restart: "no"
+
+  yenya-app-db:
+    image: mysql:8.4
+
+    container_name: yenya-app-db
+
+    restart: always
+
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME}
+
+    ports:
+      - "3307:3306"
+
+    volumes:
+      - mysql_compose_data:/var/lib/mysql
+
+    networks:
+      - yenya-compose-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${DB_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mysql_compose_data:
+  yenya_compose_uploads:
+
+networks:
+  yenya-compose-network:
+    driver: bridge
